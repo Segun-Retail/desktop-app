@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../services/api_client.dart';
+import '../../../services/auth_service.dart';
 import '../home/home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -13,7 +15,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _auth = AuthService();
   bool _hidePassword = true;
+  bool _loading = false;
 
   @override
   void dispose() {
@@ -22,11 +26,27 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _signIn() {
-    if (!_formKey.currentState!.validate()) return;
-    Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const HomeScreen()));
+  Future<void> _signIn() async {
+    if (_loading || !_formKey.currentState!.validate()) return;
+    setState(() => _loading = true);
+    try {
+      await _auth.login(
+        username: _emailController.text.trim(),
+        password: _passwordController.text,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final message = e is ApiException ? e.message : 'Unable to sign in';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message), backgroundColor: const Color(0xFFB84A4A)),
+      );
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   @override
@@ -51,7 +71,7 @@ class _LoginScreenState extends State<LoginScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Lorem Ipsum',
+              'Retail Shop',
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: Colors.black,
@@ -72,6 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
             TextFormField(
               controller: _emailController,
               textInputAction: TextInputAction.next,
+              enabled: !_loading,
               decoration: _inputDecoration('Username'),
               validator: (value) => value == null || value.trim().isEmpty
                   ? 'Please enter your username'
@@ -82,12 +103,14 @@ class _LoginScreenState extends State<LoginScreen> {
               controller: _passwordController,
               obscureText: _hidePassword,
               textInputAction: TextInputAction.done,
+              enabled: !_loading,
               onFieldSubmitted: (_) => _signIn(),
               decoration: _inputDecoration('Password').copyWith(
                 suffixIcon: IconButton(
                   tooltip: _hidePassword ? 'Show password' : 'Hide password',
-                  onPressed: () =>
-                      setState(() => _hidePassword = !_hidePassword),
+                  onPressed: _loading
+                      ? null
+                      : () => setState(() => _hidePassword = !_hidePassword),
                   icon: Icon(
                     _hidePassword
                         ? Icons.visibility_outlined
@@ -106,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
               width: double.infinity,
               height: 46,
               child: FilledButton(
-                onPressed: _signIn,
+                onPressed: _loading ? null : _signIn,
                 style: FilledButton.styleFrom(
                   backgroundColor: Colors.black,
                   foregroundColor: Colors.white,
@@ -118,7 +141,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                child: const Text('Sign In'),
+                child: _loading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Text('Sign In'),
               ),
             ),
             const SizedBox(height: 58),

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../services/auth_service.dart';
+import '../../../services/session_store.dart';
+import '../auth/login_screen.dart';
+
 mixin _ResponsiveTextStyles {
   TextStyle _responsiveTextStyle(
     BuildContext context, {
@@ -126,16 +130,16 @@ class _DesktopHomeState extends State<DesktopHome> {
           ),
           InkWell(
             onTap: () => _confirmLogout(context),
-            child: const Padding(
-              padding: EdgeInsets.only(top: 10, left: 1),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 10, left: 1),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.logout_rounded, color: Colors.white, size: 16),
-                  SizedBox(width: 8),
+                  const Icon(Icons.logout_rounded, color: Colors.white, size: 16),
+                  const SizedBox(width: 8),
                   Text(
-                    'Log out',
-                    style: TextStyle(color: Colors.white, fontSize: 12),
+                    SessionStore.instance.currentUser?['username']?.toString() ?? 'Log out',
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),
                 ],
               ),
@@ -1792,23 +1796,39 @@ class _DesktopHomeState extends State<DesktopHome> {
   Future<void> _confirmLogout(BuildContext context) async {
     final shouldLogout = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.logout_rounded),
-        title: const Text('Log out?'),
-        content: const Text('You can sign back in whenever you’re ready.'),
+      builder: (dialogContext) => AlertDialog(
+        icon: const Icon(Icons.logout_rounded, color: Color(0xFFC45D5D)),
+        title: const Text('Confirm log out'),
+        content: const Text('Are you sure you want to log out?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFC45D5D),
+              foregroundColor: Colors.white,
+            ),
             child: const Text('Log out'),
           ),
         ],
       ),
     );
-    if (shouldLogout == true && context.mounted) Navigator.pop(context);
+
+    if (shouldLogout == true && context.mounted) {
+      try {
+        await AuthService().logout();
+      } catch (_) {
+        SessionStore.instance.clear();
+      }
+      if (!context.mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const LoginScreen()),
+        (route) => false,
+      );
+    }
   }
 }
 
