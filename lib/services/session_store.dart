@@ -8,6 +8,10 @@ class SessionStore {
 
   bool get isLoggedIn => accessToken != null && accessToken!.isNotEmpty;
 
+  String get role => (currentUser?['role'] as String?)?.trim().toLowerCase() ?? '';
+
+  bool get isAdminLike => role == 'admin' || role == 'manager';
+
   void setSession({
     required String access,
     required String refresh,

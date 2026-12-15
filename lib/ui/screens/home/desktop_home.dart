@@ -35,11 +35,11 @@ class DesktopHome extends StatefulWidget {
 }
 
 class _DesktopHomeState extends State<DesktopHome> {
-  static const _ink = Color(0xFF171A19);
-  static const _muted = Color(0xFF858C89);
-  static const _green = Color(0xFF167D68);
+  static const _ink = Color(0xFF191919);
+  static const _muted = Color(0xFF8A8A8A);
+  static const _green = Color(0xFF5C5C5C);
 
-  final _items = const [
+  static const _allMenuItems = [
     _MenuItem('Dashboard', Icons.space_dashboard_outlined),
     _MenuItem('Workspace', Icons.grid_view_rounded),
     _MenuItem('Bill & Invoices', Icons.receipt_long_outlined, [
@@ -68,16 +68,133 @@ class _DesktopHomeState extends State<DesktopHome> {
     _MenuItem('Staff', Icons.badge_outlined, ['Add Staff', 'View All Users']),
   ];
 
+  static const _roleAllowedDestinations = <String, Set<String>>{
+    'admin': {
+      'Dashboard', 'Workspace',
+      'Create Bill', 'Process Payment', 'Invoice History',
+      'Inventory Centre', 'Item List', 'Inventory Site List',
+      'Adjust Quantity/Value on Hand', 'Transfer Inventory', 'Receive Item',
+      'Customer Details', 'New Customer',
+      'Payment', 'Withdrawal', 'Refund',
+      'Accounting',
+      'Add Staff', 'View All Users',
+    },
+    'manager': {
+      'Dashboard', 'Workspace',
+      'Create Bill', 'Process Payment', 'Invoice History',
+      'Inventory Centre', 'Item List', 'Inventory Site List',
+      'Adjust Quantity/Value on Hand', 'Transfer Inventory', 'Receive Item',
+      'Customer Details', 'New Customer',
+      'Payment', 'Withdrawal', 'Refund',
+      'Accounting',
+      'Add Staff', 'View All Users',
+    },
+    'sales_manager': {
+      'Dashboard', 'Workspace',
+      'Create Bill', 'Invoice History',
+      'Inventory Centre', 'Item List', 'Inventory Site List',
+      'Customer Details', 'New Customer',
+    },
+    'cashier_manager': {
+      'Dashboard', 'Workspace',
+      'Process Payment', 'Invoice History',
+      'Payment',
+      'Customer Details',
+    },
+    'collection_point': {
+      'Dashboard', 'Workspace',
+      'Invoice History',
+      'Inventory Centre', 'Item List', 'Inventory Site List',
+      'Customer Details',
+    },
+  };
+
+  String get _role => SessionStore.instance.role;
+
+  bool _canAccess(String destination) {
+    if (destination == 'Print') return true;
+    final allowed = _roleAllowedDestinations[_role];
+    if (allowed == null) return destination == 'Dashboard' || destination == 'Workspace';
+    return allowed.contains(destination);
+  }
+
+  List<_MenuItem> get _items {
+    final allowed = _roleAllowedDestinations[_role];
+    if (allowed == null) {
+      return _allMenuItems
+          .where((m) => m.label == 'Dashboard' || m.label == 'Workspace')
+          .toList();
+    }
+    final items = <_MenuItem>[];
+    for (final item in _allMenuItems) {
+      if (item.children.isEmpty) {
+        if (allowed.contains(item.label)) items.add(item);
+      } else {
+        final children = item.children.where(allowed.contains).toList();
+        if (children.isNotEmpty) {
+          items.add(_MenuItem(item.label, item.icon, children));
+        }
+      }
+    }
+    return items;
+  }
+
   String _selected = 'Dashboard';
   String? _expandedMenu;
   bool _isEditingQuickActions = false;
-  final List<_QuickAction> _quickActions = List.of(_defaultQuickActions);
+  late final List<_QuickAction> _quickActions;
   final List<_InventoryRow> _inventoryItems = [
     _InventoryRow('SKU-1001', 'Retail Item A', '24', '\$12.50'),
     _InventoryRow('SKU-1002', 'Retail Item B', '8', '\$18.00'),
     _InventoryRow('SKU-1003', 'Retail Item C', '0', '\$7.25'),
   ];
   final List<String> _inventorySites = ['Main Store', 'Warehouse'];
+
+  @override
+  void initState() {
+    super.initState();
+    _quickActions = _defaultQuickActions.where((a) => _canAccess(a.destination)).toList();
+    if (_quickActions.isEmpty) {
+      _quickActions.add(const _QuickAction('Home', Icons.menu_rounded, 'Dashboard'));
+    }
+    _ensureSelectedAllowed();
+  }
+
+  void _ensureSelectedAllowed() {
+    if (_canAccess(_selected)) return;
+    for (final item in _items) {
+      if (item.children.isEmpty) {
+        _selected = item.label;
+        return;
+      }
+      _selected = item.children.first;
+      return;
+    }
+    _selected = 'Dashboard';
+  }
+
+  void _selectDestination(String destination) {
+    if (!_canAccess(destination)) {
+      _showMessage('You do not have access to this section.');
+      return;
+    }
+    setState(() {
+      _applySelection(destination);
+    });
+  }
+
+  void _applySelection(String destination) {
+    _selected = destination;
+    for (final item in _items) {
+      if (item.children.contains(destination)) {
+        _expandedMenu = item.label;
+        return;
+      }
+    }
+    if (_items.any((i) => i.label == destination && i.children.isNotEmpty)) {
+      _expandedMenu = destination;
+    }
+  }
 
   double _responsiveFont(BuildContext context, double size) {
     final width = MediaQuery.sizeOf(context).width;
@@ -135,10 +252,16 @@ class _DesktopHomeState extends State<DesktopHome> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.logout_rounded, color: Colors.white, size: 16),
+                  const Icon(
+                    Icons.logout_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
                   const SizedBox(width: 8),
                   Text(
-                    SessionStore.instance.currentUser?['username']?.toString() ?? 'Log out',
+                    SessionStore.instance.currentUser?['username']
+                            ?.toString() ??
+                        'Log out',
                     style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),
                 ],
@@ -160,14 +283,22 @@ class _DesktopHomeState extends State<DesktopHome> {
           onTap:
               onTap ??
               () {
-                setState(() {
-                  if (item.children.isNotEmpty) {
-                    _selected = item.children.first;
-                    _expandedMenu = isExpanded ? null : item.label;
-                  } else {
-                    _selected = item.label;
+                if (item.children.isNotEmpty) {
+                  final firstAllowed = item.children.firstWhere(
+                    _canAccess,
+                    orElse: () => item.children.first,
+                  );
+                  if (!_canAccess(firstAllowed)) {
+                    _showMessage('You do not have access to this section.');
+                    return;
                   }
-                });
+                  setState(() {
+                    _selected = firstAllowed;
+                    _expandedMenu = isExpanded ? null : item.label;
+                  });
+                } else {
+                  _selectDestination(item.label);
+                }
               },
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 11),
@@ -201,7 +332,7 @@ class _DesktopHomeState extends State<DesktopHome> {
         if (isExpanded)
           for (final child in item.children)
             InkWell(
-              onTap: () => setState(() => _selected = child),
+              onTap: () => _selectDestination(child),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 2, 8),
                 child: Text(
@@ -251,22 +382,13 @@ class _DesktopHomeState extends State<DesktopHome> {
       _showMessage('Print action is ready for this screen.');
       return;
     }
-    setState(() {
-      _selected = destination;
-      if (destination.startsWith('Inventory') ||
-          destination == 'Item List' ||
-          destination == 'Receive Item' ||
-          destination == 'Transfer Inventory' ||
-          destination.startsWith('Adjust Quantity')) {
-        _expandedMenu = 'Inventory';
-      }
-    });
+    _selectDestination(destination);
   }
 
   Future<void> _addQuickAction() async {
     final existing = _quickActions.map((action) => action.destination).toSet();
     final available = _allQuickActions
-        .where((action) => !existing.contains(action.destination))
+        .where((action) => !existing.contains(action.destination) && _canAccess(action.destination))
         .toList();
     if (available.isEmpty) {
       _showMessage('All available navigation actions are already on the bar.');
@@ -298,6 +420,14 @@ class _DesktopHomeState extends State<DesktopHome> {
   }
 
   Widget _buildSelectedPage() {
+    if (!_canAccess(_selected)) {
+      return Center(
+        child: Text(
+          'You do not have access to "$_selected".',
+          style: const TextStyle(color: Colors.black),
+        ),
+      );
+    }
     if (_selected == 'Create Bill') {
       return _buildCreateBillPage();
     }
@@ -335,7 +465,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           padding: const EdgeInsets.symmetric(horizontal: 34),
           decoration: const BoxDecoration(
             color: Colors.white,
-            border: Border(bottom: BorderSide(color: Color(0xFFE9ECEA))),
+            border: Border(bottom: BorderSide(color: Color(0xFFEBEBEB))),
           ),
           child: Row(
             children: [
@@ -353,9 +483,9 @@ class _DesktopHomeState extends State<DesktopHome> {
                   width: 260,
                   height: 38,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF6F7F6),
+                    color: const Color(0xFFF7F7F7),
                     borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: const Color(0xFFE8EBE9)),
+                    border: Border.all(color: const Color(0xFFEAEAEA)),
                   ),
                   child: const TextField(
                     decoration: InputDecoration(
@@ -376,7 +506,7 @@ class _DesktopHomeState extends State<DesktopHome> {
               const SizedBox(width: 8),
               const CircleAvatar(
                 radius: 17,
-                backgroundColor: Color(0xFFE6F2EE),
+                backgroundColor: Color(0xFFEEEEEE),
                 child: Text('A', style: TextStyle(color: _green, fontSize: 12)),
               ),
             ],
@@ -605,17 +735,17 @@ class _DesktopHomeState extends State<DesktopHome> {
                             size: 20,
                           ),
                           filled: true,
-                          fillColor: const Color(0xFFF7F8F7),
+                          fillColor: const Color(0xFFF8F8F8),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: const BorderSide(
-                              color: Color(0xFFE1E5E3),
+                              color: Color(0xFFE4E4E4),
                             ),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(8),
                             borderSide: const BorderSide(
-                              color: Color(0xFFE1E5E3),
+                              color: Color(0xFFE4E4E4),
                             ),
                           ),
                           contentPadding: const EdgeInsets.symmetric(
@@ -1041,7 +1171,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFE2E6E4)),
+        border: Border.all(color: const Color(0xFFE5E5E5)),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Row(
@@ -1051,7 +1181,7 @@ class _DesktopHomeState extends State<DesktopHome> {
             width: 38,
             height: 38,
             decoration: BoxDecoration(
-              color: const Color(0xFFEAF4F0),
+              color: const Color(0xFFF1F1F1),
               borderRadius: BorderRadius.circular(9),
             ),
             child: Icon(icon, color: _green, size: 20),
@@ -1082,7 +1212,7 @@ class _DesktopHomeState extends State<DesktopHome> {
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFFD9DEDC)),
+        border: Border.all(color: const Color(0xFFDCDCDC)),
         borderRadius: BorderRadius.circular(10),
       ),
       child: child,
@@ -1135,14 +1265,14 @@ class _DesktopHomeState extends State<DesktopHome> {
 
   Widget _inventoryStatus(String status) {
     final color = status == 'Out of stock'
-        ? const Color(0xFFFCE8E8)
+        ? const Color(0xFFEEEEEE)
         : status == 'Low stock'
-        ? const Color(0xFFFFF3D6)
-        : const Color(0xFFE5F3EC);
+        ? const Color(0xFFF3F3F3)
+        : const Color(0xFFEEEEEE);
     final textColor = status == 'Out of stock'
-        ? const Color(0xFFB42318)
+        ? const Color(0xFF4D4D4D)
         : status == 'Low stock'
-        ? const Color(0xFF8A5A00)
+        ? const Color(0xFF5E5E5E)
         : _green;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -1600,9 +1730,9 @@ class _DesktopHomeState extends State<DesktopHome> {
             width: double.infinity,
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: const Color(0xFFEAF4F0),
+              color: const Color(0xFFF1F1F1),
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: const Color(0xFFDCECE5)),
+              border: Border.all(color: const Color(0xFFE6E6E6)),
             ),
             child: Row(
               children: [
@@ -1622,7 +1752,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                       Text(
                         'Choose a section from the menu to manage your business.',
                         style: TextStyle(
-                          color: const Color(0xFF63736D),
+                          color: const Color(0xFF6E6E6E),
                           fontSize: _responsiveFont(context, 12),
                         ),
                       ),
@@ -1720,7 +1850,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                       label: 'Today’s sales',
                       value: '\$0.00',
                       icon: Icons.trending_up,
-                      tint: Color(0xFFE6F3ED),
+                      tint: Color(0xFFEEEEEE),
                     ),
                   ),
                   SizedBox(
@@ -1729,7 +1859,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                       label: 'Open invoices',
                       value: '0',
                       icon: Icons.description_outlined,
-                      tint: Color(0xFFEEF0FA),
+                      tint: Color(0xFFF1F1F1),
                     ),
                   ),
                   SizedBox(
@@ -1738,7 +1868,7 @@ class _DesktopHomeState extends State<DesktopHome> {
                       label: 'Products',
                       value: '0',
                       icon: Icons.inventory_2_outlined,
-                      tint: Color(0xFFFFF2E6),
+                      tint: Color(0xFFF5F5F5),
                     ),
                   ),
                 ],
@@ -1763,7 +1893,7 @@ class _DesktopHomeState extends State<DesktopHome> {
             width: 66,
             height: 66,
             decoration: BoxDecoration(
-              color: const Color(0xFFEAF4F0),
+              color: const Color(0xFFF1F1F1),
               borderRadius: BorderRadius.circular(18),
             ),
             child: Icon(item.icon, color: _green, size: 30),
@@ -1797,7 +1927,7 @@ class _DesktopHomeState extends State<DesktopHome> {
     final shouldLogout = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        icon: const Icon(Icons.logout_rounded, color: Color(0xFFC45D5D)),
+        icon: const Icon(Icons.logout_rounded, color: Color(0xFF7C7C7C)),
         title: const Text('Confirm log out'),
         content: const Text('Are you sure you want to log out?'),
         actions: [
@@ -1808,7 +1938,7 @@ class _DesktopHomeState extends State<DesktopHome> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFC45D5D),
+              backgroundColor: const Color(0xFF7C7C7C),
               foregroundColor: Colors.white,
             ),
             child: const Text('Log out'),
@@ -3389,9 +3519,9 @@ class _InvoiceHistoryViewState extends State<_InvoiceHistoryView>
     with _ResponsiveTextStyles {
   static const _statuses = ['Fulfilled', 'Voided', 'On hold'];
   static const _statusColors = {
-    'Fulfilled': Color(0xFF00D653),
-    'Voided': Color(0xFFF51D35),
-    'On hold': Color(0xFFFFE900),
+    'Fulfilled': Color(0xFF878787),
+    'Voided': Color(0xFF606060),
+    'On hold': Color(0xFFD5D5D5),
   };
 
   final List<_InvoiceRecord> _invoices = List.generate(
@@ -3715,7 +3845,7 @@ class _InvoiceDetailPanel extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: const Color(0xFF168BFF), width: 1.2),
+        border: Border.all(color: const Color(0xFF757575), width: 1.2),
         borderRadius: BorderRadius.circular(5),
       ),
       child: Column(
@@ -3825,7 +3955,7 @@ class _InvoiceDetailPanel extends StatelessWidget {
               const Expanded(
                 child: Text(
                   'Total Owing: 0.00',
-                  style: TextStyle(fontSize: 9, color: Colors.red),
+                  style: TextStyle(fontSize: 9, color: Color(0xFF4D4D4D)),
                 ),
               ),
               const Expanded(
@@ -3837,7 +3967,7 @@ class _InvoiceDetailPanel extends StatelessWidget {
               TextButton(
                 onPressed: onVoid,
                 style: TextButton.styleFrom(
-                  backgroundColor: const Color(0xFFFF173D),
+                  backgroundColor: const Color(0xFF616161),
                   foregroundColor: Colors.white,
                   minimumSize: const Size(42, 26),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -3986,7 +4116,7 @@ class _QuickActionsBar extends StatelessWidget {
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFF1D1D1D),
                     backgroundColor: isEditing
-                        ? const Color(0xFFE4F2ED)
+                        ? const Color(0xFFEDEDED)
                         : const Color(0xFFF4F4F4),
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     shape: RoundedRectangleBorder(
@@ -4664,10 +4794,10 @@ class _QuickAccessCard extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAF4F0),
+                    color: const Color(0xFFF1F1F1),
                     borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon, size: 20, color: const Color(0xFF167D68)),
+                  child: Icon(icon, size: 20, color: const Color(0xFF5C5C5C)),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -4685,7 +4815,7 @@ class _QuickAccessCard extends StatelessWidget {
                       Text(
                         subtitle,
                         style: const TextStyle(
-                          color: Color(0xFF858C89),
+                          color: Color(0xFF8A8A8A),
                           fontSize: 10,
                         ),
                       ),
@@ -4695,7 +4825,7 @@ class _QuickAccessCard extends StatelessWidget {
                 const Icon(
                   Icons.arrow_forward_ios,
                   size: 12,
-                  color: Color(0xFF858C89),
+                  color: Color(0xFF8A8A8A),
                 ),
               ],
             ),
@@ -4726,7 +4856,7 @@ class _StatCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFEBEEEC)),
+        border: Border.all(color: const Color(0xFFEDEDED)),
       ),
       child: Row(
         children: [
@@ -4737,7 +4867,7 @@ class _StatCard extends StatelessWidget {
               color: tint,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(icon, size: 19, color: const Color(0xFF4F685F)),
+            child: Icon(icon, size: 19, color: const Color(0xFF5F5F5F)),
           ),
           const SizedBox(width: 12),
           Column(
@@ -4745,7 +4875,7 @@ class _StatCard extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(color: Color(0xFF858C89), fontSize: 10),
+                style: const TextStyle(color: Color(0xFF8A8A8A), fontSize: 10),
               ),
               const SizedBox(height: 5),
               Text(

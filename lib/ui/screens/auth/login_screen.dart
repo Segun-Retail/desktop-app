@@ -42,7 +42,10 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       final message = e is ApiException ? e.message : 'Unable to sign in';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message), backgroundColor: const Color(0xFFB84A4A)),
+        SnackBar(
+          content: Text(message),
+          backgroundColor: const Color(0xFF6B6B6B),
+        ),
       );
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -153,7 +156,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     : const Text('Sign In'),
               ),
             ),
-
           ],
         ),
       ),
@@ -179,7 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(7),
-        borderSide: const BorderSide(color: Color(0xFFCC4D4D)),
+        borderSide: const BorderSide(color: Color(0xFF737373)),
       ),
     );
   }
