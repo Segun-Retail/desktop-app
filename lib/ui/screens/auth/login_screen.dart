@@ -153,34 +153,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     : const Text('Sign In'),
               ),
             ),
-            const SizedBox(height: 58),
-            Text.rich(
-              TextSpan(
-                style: const TextStyle(color: Color(0xFF929292), fontSize: 14),
-                children: [
-                  const TextSpan(text: 'Dont have an account? '),
-                  WidgetSpan(
-                    alignment: PlaceholderAlignment.baseline,
-                    baseline: TextBaseline.alphabetic,
-                    child: GestureDetector(
-                      onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Sign up will be added next.'),
-                        ),
-                      ),
-                      child: const Text(
-                        'Sign up.',
-                        style: TextStyle(
-                          color: Colors.black,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              textAlign: TextAlign.center,
-            ),
+
           ],
         ),
       ),
