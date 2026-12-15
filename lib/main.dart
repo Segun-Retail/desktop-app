@@ -16,10 +16,11 @@ class MyApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF167D68),
+          seedColor: Colors.black,
           brightness: Brightness.light,
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
         ),
-        scaffoldBackgroundColor: const Color(0xFFF6F7F8),
+        scaffoldBackgroundColor: Colors.white,
         fontFamily: 'Arial',
       ),
       home: const LoginScreen(),
